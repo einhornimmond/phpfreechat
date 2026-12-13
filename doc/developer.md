@@ -7,15 +7,14 @@ git clone https://github.com/kerphi/phpfreechat.git
 make setup
 ```
 
-If you are using Windows, you should download manualy [https://github.com/codeguy/Slim/archive/2.1.0.zip](Slim Framework)
-and unzip it into server/lib/Slim/ folder (rename Slim-x.x.x to Slim).
+`make setup` just runs `composer install --no-dev` (Slim 4 goes to vendor/). Without make, run `composer install` yourself.
 
 If you plan to contribute, it's better to fork the git repository then to commit your code in your fork and to submit
 pull request to the phpfreechat github repository.
 
 ## Makefile
 
-* `make setup`: download and install Slim library for server side
+* `make setup`: install Slim library for server side with composer
 * `make test`: run all tests client and server side
 * `make test-client`: run tests client side
 * `make test-server`: run tests server side

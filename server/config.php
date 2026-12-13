@@ -19,6 +19,8 @@ $GLOBALS['pfc_hooks'] = array();
 // HOOK - pfc.before.auth
 // Can be used to automaticaly login to the chat 
 // with your own auth system (forum, ldap, database, sso ...)
+// $req and $res are PSR-7 objects (Slim 4). Return the login string,
+// or a response (ex: $res->withStatus(302)->withHeader('Location', $url)) to redirect.
 // example:
 // $GLOBALS['pfc_hooks']['pfc.before.auth'][5] = function ($app, $req, $res) {
 //   return function () use ($app, $req, $res) {

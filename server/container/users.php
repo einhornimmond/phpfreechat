@@ -108,7 +108,7 @@ class Container_users {
       
       // adjust the timestamp so that when someone quit, the quit message occurs faster
       $ts_file = self::getDir().'/'.$uid.'/timestamp';
-      $ts = (integer)file_get_contents($ts_file);
+      $ts = (int)file_get_contents($ts_file);
       $ts = $ts - $GLOBALS['pfc_timeout']/2;
       file_put_contents($ts_file, $ts);
     }
@@ -136,7 +136,7 @@ class Container_users {
     // get the GC time
     $gc = dirname(__FILE__).'/../data/gc';
     if (file_exists($gc)) {
-      $gctime = (integer)file_get_contents($gc);
+      $gctime = (int)file_get_contents($gc);
     } else {
       $gctime = time();
     }

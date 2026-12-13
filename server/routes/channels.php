@@ -9,44 +9,47 @@ include_once 'container/messages.php';
 /**
  * Returns channel list
  */
-$app->get('/channels/', function () use ($app, $req, $res) {
-  $res->status(501);
-  $res['Content-Type'] = 'application/json; charset=utf-8';
-  $res->body('returns the channel list');
+$app->get('/channels[/]', function ($req, $res) {
+  $res = $res->withStatus(501);
+  $res = $res->withHeader('Content-Type', 'application/json; charset=utf-8');
+  $res->getBody()->write('returns the channel list');
+  return $res;
 });
 
 /**
  * Returns channel data or 404
  */
-$app->get('/channels/:cid/', function ($cid) use ($app, $req, $res) {
-  $res->status(501);
-  $res['Content-Type'] = 'application/json; charset=utf-8';
-  $res->body('returns channel data of '.$cid);
+$app->get('/channels/{cid}[/]', function ($req, $res, $cid) {
+  $res = $res->withStatus(501);
+  $res = $res->withHeader('Content-Type', 'application/json; charset=utf-8');
+  $res->getBody()->write('returns channel data of '.$cid);
+  return $res;
 });
 
 /**
  * List users on a channel
  */
-$app->get('/channels/:cid/users/', function ($cid) use ($app, $req, $res) {
-  $res->status(200);
-  $res['Content-Type'] = 'application/json; charset=utf-8';
-  $res->body(json_encode(Container_channels::getChannelUsers($cid)));
+$app->get('/channels/{cid}/users[/]', function ($req, $res, $cid) {
+  $res = $res->withStatus(200);
+  $res = $res->withHeader('Content-Type', 'application/json; charset=utf-8');
+  $res->getBody()->write(json_encode(Container_channels::getChannelUsers($cid)));
+  return $res;
 });
 
 /**
  * Join a channel
  */
-$app->put('/channels/:cid/users/:uid', function ($cid, $uid) use ($app, $req, $res) {
+$app->put('/channels/{cid}/users/{uid}', function ($req, $res, $cid, $uid) {
 
   // check user acces
   session_start();
   if (!isset($_SESSION['userdata']) or !isset($_SESSION['userdata']['id'])) {
-    $res->status(401); // Need to authenticate
-    return;
+    $res = $res->withStatus(401); // Need to authenticate
+    return $res;
   }
   if ($uid !== $_SESSION['userdata']['id']) {
-    $res->status(403); // Forbidden
-    return;
+    $res = $res->withStatus(403); // Forbidden
+    return $res;
   }
 
   // run garbage collector to purge old timeout message
@@ -54,10 +57,10 @@ $app->put('/channels/:cid/users/:uid', function ($cid, $uid) use ($app, $req, $r
 
   // check this user is online
   if (!Container_users::checkUserExists($uid)) {
-    $res->status(400); // User is not connected
-    $res['Content-Type'] = 'application/json; charset=utf-8';
-    $res->body('{ "error": "User is not connected" }');
-    return;
+    $res = $res->withStatus(400); // User is not connected
+    $res = $res->withHeader('Content-Type', 'application/json; charset=utf-8');
+    $res->getBody()->write('{ "error": "User is not connected" }');
+    return $res;
   }
 
   // check the user name is not banished or not on this channel
@@ -79,20 +82,20 @@ $app->put('/channels/:cid/users/:uid', function ($cid, $uid) use ($app, $req, $r
     }
   }
   if ($isban) {
-    $res->status(403);
-    $res['Content-Type'] = 'application/json; charset=utf-8';
-    $res->body(GetPfcError(40305, array('baninfo' => $baninfo))); // You have been banished from this channel
-    return;
+    $res = $res->withStatus(403);
+    $res = $res->withHeader('Content-Type', 'application/json; charset=utf-8');
+    $res->getBody()->write(GetPfcError(40305, array('baninfo' => $baninfo))); // You have been banished from this channel
+    return $res;
   }
   
   if (!Container_users::joinChannel($uid, $cid)) {
-    $res->status(200); // User already joined the channel
-    $res['Content-Type'] = 'application/json; charset=utf-8';
-    $res->body(json_encode(array(
+    $res = $res->withStatus(200); // User already joined the channel
+    $res = $res->withHeader('Content-Type', 'application/json; charset=utf-8');
+    $res->getBody()->write(json_encode(array(
       'users' => Container_channels::getChannelUsers($cid, true),
       'op'    => Container_channels_op::getOpList($cid),      
     )));
-    return;
+    return $res;
   } else {
     // check if the user is an operator on this channel (from the hook)
     $isop = false;
@@ -119,28 +122,29 @@ $app->put('/channels/:cid/users/:uid', function ($cid, $uid) use ($app, $req, $r
                   'op'       => $isop);
     $msg = Container_messages::postMsgToChannel($cid, $uid, $body, 'join');
     
-    $res->status(201); // User joined the channel
-    $res['Content-Type'] = 'application/json; charset=utf-8';
-    $res->body(json_encode(array(
+    $res = $res->withStatus(201); // User joined the channel
+    $res = $res->withHeader('Content-Type', 'application/json; charset=utf-8');
+    $res->getBody()->write(json_encode(array(
       'users' => Container_channels::getChannelUsers($cid, true),
       'op'    => Container_channels_op::getOpList($cid),
     )));
-    return;
+    return $res;
   }
 
+  return $res;
 });
 
 /**
  * Leave a channel
  * or is kicked from a channel
  */
-$app->delete('/channels/:cid/users/:uid', function ($cid, $uid) use ($app, $req, $res) {
+$app->delete('/channels/{cid}/users/{uid}', function ($req, $res, $cid, $uid) {
   
   // check user acces
   session_start();
   if (!isset($_SESSION['userdata']) or !isset($_SESSION['userdata']['id'])) {
-    $res->status(401); // Need to authenticate
-    return;
+    $res = $res->withStatus(401); // Need to authenticate
+    return $res;
   }
   $online_uid = $_SESSION['userdata']['id'];
   
@@ -151,23 +155,23 @@ $app->delete('/channels/:cid/users/:uid', function ($cid, $uid) use ($app, $req,
   if ($isakick) {
     // check operator rights of $online_uid
     if (!Container_channels_op::isOp($cid, $online_uid)) {
-      $res->status(403);
-      $res['Content-Type'] = 'application/json; charset=utf-8';
-      $res->body(GetPfcError(40304)); // You are not allowed to kick because you don't have op rights
-      return;
+      $res = $res->withStatus(403);
+      $res = $res->withHeader('Content-Type', 'application/json; charset=utf-8');
+      $res->getBody()->write(GetPfcError(40304)); // You are not allowed to kick because you don't have op rights
+      return $res;
     }
   }
   // check this trargeted user is online on the channel
   if (!Container_channels::checkChannelUser($cid, $uid)) {
-    $res->status(404); // User is not connected
-    $res['Content-Type'] = 'application/json; charset=utf-8';
-    $res->body(GetPfcError(40401)); // User is not connected to the channel
-    return;
+    $res = $res->withStatus(404); // User is not connected
+    $res = $res->withHeader('Content-Type', 'application/json; charset=utf-8');
+    $res->getBody()->write(GetPfcError(40401)); // User is not connected to the channel
+    return $res;
   }
 
   if ($isakick) {
     // this is a kick ?
-    $reason = $req->params('reason');
+    $reason = pfc_param($req, 'reason');
     
     // post a kick message
     $msg = Container_messages::postMsgToChannel($cid, $online_uid, array('target' => $uid, 'reason' => $reason), 'kick');
@@ -176,11 +180,11 @@ $app->delete('/channels/:cid/users/:uid', function ($cid, $uid) use ($app, $req,
     Container_users::leaveChannel($uid, $cid);
 
     // success code
-    $res->status(200);
-    $res['Content-Type'] = 'application/json; charset=utf-8';
+    $res = $res->withStatus(200);
+    $res = $res->withHeader('Content-Type', 'application/json; charset=utf-8');
     // why not blank data ? 
-    // $res->body(json_encode(Container_channels::getChannelUsers($cid, true)));
-    return;
+    // $res->getBody()->write(json_encode(Container_channels::getChannelUsers($cid, true)));
+    return $res;
   } else {
     // this is not a kick
 
@@ -191,55 +195,57 @@ $app->delete('/channels/:cid/users/:uid', function ($cid, $uid) use ($app, $req,
     Container_users::leaveChannel($uid, $cid);
     
     // success code
-    $res->status(200);
-    $res['Content-Type'] = 'application/json; charset=utf-8';
+    $res = $res->withStatus(200);
+    $res = $res->withHeader('Content-Type', 'application/json; charset=utf-8');
     // why not blank data ? 
-    //$res->body(json_encode(Container_channels::getChannelUsers($cid, true)));
-    return;
+    //$res->getBody()->write(json_encode(Container_channels::getChannelUsers($cid, true)));
+    return $res;
   }
 
 
+  return $res;
 });
 
 /**
  * Post a message on a channel
  */
-$app->post('/channels/:cid/msg/', function ($cid) use ($app, $req, $res) {  
+$app->post('/channels/{cid}/msg[/]', function ($req, $res, $cid) {  
 
   // check user acces
   session_start();
   if (!isset($_SESSION['userdata']) or !isset($_SESSION['userdata']['id'])) {
-    $res->status(401); // Need to authenticate
-    return;
+    $res = $res->withStatus(401); // Need to authenticate
+    return $res;
   }
   $uid = $_SESSION['userdata']['id'];
   
   // check this user is online
   if (!Container_users::checkUserExists($uid)) {
-    $res->status(400); // User is not connected
-    return;
+    $res = $res->withStatus(400); // User is not connected
+    return $res;
   }
 
   // check this user has joined the channel
   if (!Container_channels::checkChannelUser($cid, $uid)) {
-    $res->status(403); // You have to join channel before post a message
-    return;
+    $res = $res->withStatus(403); // You have to join channel before post a message
+    return $res;
   }
  
   // check that request content contains a message
-  $data = json_decode($req->getBody());
+  $data = json_decode((string)$req->getBody());
   if (!$data or !is_string($data)) {
-    $res->status(400); // Wrong message format
-    $res['Content-Type'] = 'application/json; charset=utf-8';
-    $res->body('{ "error": "Wrong message format (must be a JSON string)" }');
-    return;
+    $res = $res->withStatus(400); // Wrong message format
+    $res = $res->withHeader('Content-Type', 'application/json; charset=utf-8');
+    $res->getBody()->write('{ "error": "Wrong message format (must be a JSON string)" }');
+    return $res;
   }
 
   // post the message
   $http_result = Container_messages::postMsgToChannel($cid, $uid, $data);
   $http_status = 201;
   
-  $res->status($http_status);
-  $res['Content-Type'] = 'application/json; charset=utf-8';
-  $res->body($http_result);
+  $res = $res->withStatus($http_status);
+  $res = $res->withHeader('Content-Type', 'application/json; charset=utf-8');
+  $res->getBody()->write($http_result);
+  return $res;
 });

@@ -6,15 +6,16 @@
 
 $GLOBALS['pfc_hooks']['pfc.before.auth'][5] = function ($app, $req, $res) {
   return function () use ($app, $req, $res) {
-    if (!$req->params('ticket')) {
-      //debug('redirect to sso');
-      $res->redirect(dirname($req->getPath()).'/contrib/phpbb3-auth/auth.php?service='.$req->getUrl().$req->getPath(), 302);
+    $uri  = $req->getUri();
+    $url  = $uri->getScheme().'://'.$uri->getAuthority();
+    $path = $uri->getPath();
+    $ticket = pfc_param($req, 'ticket');
+    if (!$ticket) {
+      // redirect to sso
+      return $res->withStatus(302)->withHeader('Location', dirname($path).'/contrib/phpbb3-auth/auth.php?service='.$url.$path);
     } else {
-      //debug('ticket received');
-      $ticket = $req->params('ticket');
-      $login = file_get_contents($req->getUrl().dirname($req->getPath()).'/contrib/phpbb3-auth/auth.php?cmd=servicevalidate&ticket='.$ticket);
-      //debug($login);
-      return $login;
+      // ticket received
+      return file_get_contents($url.dirname($path).'/contrib/phpbb3-auth/auth.php?cmd=servicevalidate&ticket='.urlencode($ticket));
     }
   };
 };

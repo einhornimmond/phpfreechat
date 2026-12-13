@@ -5,31 +5,32 @@ include_once 'container/users.php';
 /**
  * Returns users list
  */
-$app->get('/users/', function () use ($app, $req, $res) {
-  $res->status(501);
-  $res['Content-Type'] = 'application/json; charset=utf-8';
-  $res->body('returns the users list');
+$app->get('/users[/]', function ($req, $res) {
+  $res = $res->withStatus(501);
+  $res = $res->withHeader('Content-Type', 'application/json; charset=utf-8');
+  $res->getBody()->write('returns the users list');
+  return $res;
 });
 
 /**
  * Returns user's data or 404
  */
-$app->get('/users/:uid/', function ($uid) use ($app, $req, $res) {
+$app->get('/users/{uid}[/]', function ($req, $res, $uid) {
 
   // check user acces
   session_start();
   if (!isset($_SESSION['userdata']) or !isset($_SESSION['userdata']['id'])) {
-    $res->status(401); // Need to authenticate
-    $res['Content-Type'] = 'application/json; charset=utf-8';
-    $res->body('{ "error": "Need to authenticate" }');
-    return;
+    $res = $res->withStatus(401); // Need to authenticate
+    $res = $res->withHeader('Content-Type', 'application/json; charset=utf-8');
+    $res->getBody()->write('{ "error": "Need to authenticate" }');
+    return $res;
   }
 
   if (!Container_users::checkUserExists($uid)) {
-    $res->status(404);
-    $res['Content-Type'] = 'application/json; charset=utf-8';
-    $res->body('{ "error": "user $uid does not exist" }');
-    return;
+    $res = $res->withStatus(404);
+    $res = $res->withHeader('Content-Type', 'application/json; charset=utf-8');
+    $res->getBody()->write('{ "error": "user $uid does not exist" }');
+    return $res;
   }
   
   // Only allow to get userdata if connected user is in the same channel
@@ -37,40 +38,41 @@ $app->get('/users/:uid/', function ($uid) use ($app, $req, $res) {
     $cuser1 = Container_users::getUserChannels($uid);
     $cuser2 = Container_users::getUserChannels($_SESSION['userdata']['id']);  
     if (count(array_intersect($cuser1, $cuser2)) == 0) {
-      $res->status(403); // Forbidden
-      $res['Content-Type'] = 'application/json; charset=utf-8';
-      $res->body('{ "error": "Forbidden" }');
-      return;
+      $res = $res->withStatus(403); // Forbidden
+      $res = $res->withHeader('Content-Type', 'application/json; charset=utf-8');
+      $res->getBody()->write('{ "error": "Forbidden" }');
+      return $res;
     }
   }
 
   // returns user data in json
-  $res->status(200);
-  $res['Content-Type'] = 'application/json; charset=utf-8';
-  $res->body(Container_users::getUserData($uid, null, true));
+  $res = $res->withStatus(200);
+  $res = $res->withHeader('Content-Type', 'application/json; charset=utf-8');
+  $res->getBody()->write(Container_users::getUserData($uid, null, true));
+  return $res;
 });
 
 /**
  * Returns user's pending messages
  */
-$app->get('/users/:uid/pending/', function ($uid) use ($app, $req, $res) {
+$app->get('/users/{uid}/pending[/]', function ($req, $res, $uid) {
 
   // check user acces
   session_start();
   if (!isset($_SESSION['userdata']) or !isset($_SESSION['userdata']['id'])) {
-    $res->status(401); // Need to authenticate
-    return;
+    $res = $res->withStatus(401); // Need to authenticate
+    return $res;
   }
   if ($uid !== $_SESSION['userdata']['id']) {
-    $res->status(403); // Forbidden
-    return;
+    $res = $res->withStatus(403); // Forbidden
+    return $res;
   }
 
   if (!Container_users::checkUserExists($uid)) {
-    $res->status(404);
-    $res['Content-Type'] = 'application/json; charset=utf-8';
-    $res->body('{ "error": "user data does not exist" }');
-    return;
+    $res = $res->withStatus(404);
+    $res = $res->withHeader('Content-Type', 'application/json; charset=utf-8');
+    $res->getBody()->write('{ "error": "user data does not exist" }');
+    return $res;
   }
 
   // store that user is alive
@@ -78,40 +80,42 @@ $app->get('/users/:uid/pending/', function ($uid) use ($app, $req, $res) {
   // run garbage collector
   Container_users::runGC();
 
-  $res->status(200);
-  $res['Content-Type'] = 'application/json; charset=utf-8';
-  $res->body(Container_users::getUserMsgs($uid, true));
+  $res = $res->withStatus(200);
+  $res = $res->withHeader('Content-Type', 'application/json; charset=utf-8');
+  $res->getBody()->write(Container_users::getUserMsgs($uid, true));
+  return $res;
 });
 
 
 /**
  * Set the close flag (when a user reload or close his window)
  */
-$app->put('/users/:uid/closed', function ($uid) use ($app, $req, $res) {
+$app->put('/users/{uid}/closed', function ($req, $res, $uid) {
 
   // check user acces
   session_start();
   if (!isset($_SESSION['userdata']) or !isset($_SESSION['userdata']['id'])) {
-    $res->status(401); // Need to authenticate
-    return;
+    $res = $res->withStatus(401); // Need to authenticate
+    return $res;
   }
   if ($uid !== $_SESSION['userdata']['id']) {
-    $res->status(403); // Forbidden
-    return;
+    $res = $res->withStatus(403); // Forbidden
+    return $res;
   }
 
   if (!Container_users::checkUserExists($uid)) {
-    $res->status(404);
-    $res['Content-Type'] = 'application/json; charset=utf-8';
-    $res->body('{ "error": "user data does not exist" }');
-    return;
+    $res = $res->withStatus(404);
+    $res = $res->withHeader('Content-Type', 'application/json; charset=utf-8');
+    $res->getBody()->write('{ "error": "user data does not exist" }');
+    return $res;
   }
 
   // set the close flag
   Container_users::setCloseFlag($uid);
 
-  $res->status(200);
-  $res['Content-Type'] = 'application/json; charset=utf-8';
-  $res->body('1');
+  $res = $res->withStatus(200);
+  $res = $res->withHeader('Content-Type', 'application/json; charset=utf-8');
+  $res->getBody()->write('1');
+  return $res;
 });
 
