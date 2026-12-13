@@ -65,7 +65,7 @@ function cleanupExpiredTickets() {
     while (false !== ($entry = readdir($handle))) {
       if ($entry != "." && $entry != ".." && $entry != ".htaccess") {
         $e = explode('_', $entry);
-        $t = (integer)$e[1];
+        $t = (int)$e[1];
         if ($t < time() - $GLOBALS['tickets_expiration']) {
           unlink($tdir.'/'.$entry);
         }

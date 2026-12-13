@@ -2,7 +2,7 @@
 
 include_once 'container/users.php';
 
-$app->get('/auth', function () use ($app, $req, $res) {
+$app->get('/auth', function ($req, $res) {
   // run garbage collector
   Container_users::runGC();
 
@@ -18,45 +18,46 @@ $app->get('/auth', function () use ($app, $req, $res) {
     }
     Container_users::setIsAlive($uid);
     
-    $res->status(200); // , 'User authenticated'
-    $res['Content-Type'] = 'application/json; charset=utf-8';
-    $res->body(json_encode($_SESSION['userdata']));
-    return;
+    $res = $res->withStatus(200); // , 'User authenticated'
+    $res = $res->withHeader('Content-Type', 'application/json; charset=utf-8');
+    $res->getBody()->write(json_encode($_SESSION['userdata']));
+    return $res;
   } 
 
   // check if the login is defined by the hook
   $login = '';
   if (isset($GLOBALS['pfc_hooks']['pfc.before.auth'])) {
     foreach ($GLOBALS['pfc_hooks']['pfc.before.auth'] as $hook) {
-      $login = trim($hook());
+      $login = $hook();
+      // the hook can return a response (ex: redirection to a SSO)
+      if ($login instanceof \Psr\Http\Message\ResponseInterface) {
+        return $login;
+      }
+      $login = trim((string)$login);
     }
-  }
-  
-  // check if the hook want to redirect the response
-  if ($res->isRedirection()) {
-    return;
   }
   
   // check if a login/password has been set
   // allow Pfc-Authorization header because Authorization can be disabled by reverse proxy
-  $auth = $req->headers('Authorization') ?
-    $req->headers('Authorization') :
-    ($req->headers('Pfc-Authorization') ? $req->headers('Pfc-Authorization') : '');
+  $auth = $req->getHeaderLine('Authorization') ?
+    $req->getHeaderLine('Authorization') :
+    ($req->getHeaderLine('Pfc-Authorization') ? $req->getHeaderLine('Pfc-Authorization') : '');
   if (!$auth and $login == '') {
-    $res->status(403);
-    $res['Content-Type'] = 'application/json; charset=utf-8';
-    $res['Pfc-WWW-Authenticate'] = 'Basic realm="Authentication"';
-    $res->body(GetPfcError(40301)); // "Need authentication"
-    return;
+    $res = $res->withStatus(403);
+    $res = $res->withHeader('Content-Type', 'application/json; charset=utf-8');
+    $res = $res->withHeader('Pfc-WWW-Authenticate', 'Basic realm="Authentication"');
+    $res->getBody()->write(GetPfcError(40301)); // "Need authentication"
+    return $res;
   }
   if ($auth) {
     // decode basic http auth header
-    $auth = @explode(':', @base64_decode(@array_pop(@explode(' ', $auth))));
+    $auth = explode(' ', $auth);
+    $auth = explode(':', (string)base64_decode(array_pop($auth)), 2);
     if (!isset($auth[0]) || trim($auth[0]) == '') {
-      $res->status(400);
-      $res['Content-Type'] = 'application/json; charset=utf-8';
-      $res->body('{ "error": "Login is missing" }');
-      return;
+      $res = $res->withStatus(400);
+      $res = $res->withHeader('Content-Type', 'application/json; charset=utf-8');
+      $res->getBody()->write('{ "error": "Login is missing" }');
+      return $res;
     }
     $login    = trim($auth[0]);
     $password = isset($auth[1]) ? $auth[1] : '';
@@ -65,23 +66,23 @@ $app->get('/auth', function () use ($app, $req, $res) {
   // filter login with hooks
   if (isset($GLOBALS['pfc_hooks']['pfc.filter.login'])) {
     foreach ($GLOBALS['pfc_hooks']['pfc.filter.login'] as $filter) {
-      $login = trim($filter($login));
+      $login = trim((string)$filter($login));
     }
     if ($login == '') {
-      $res->status(400);
-      $res['Content-Type'] = 'application/json; charset=utf-8';
-      $res->body('{ "error": "Bad characters used in login" }');
-      return;
+      $res = $res->withStatus(400);
+      $res = $res->withHeader('Content-Type', 'application/json; charset=utf-8');
+      $res->getBody()->write('{ "error": "Bad characters used in login" }');
+      return $res;
     }
   }
 
   // check login/password
   if ($login and Container_indexes::getIndex('users/name', $login)) {
-    $res->status(403);
-    $res['Content-Type'] = 'application/json; charset=utf-8';
-    $res['Pfc-WWW-Authenticate'] = 'Basic realm="Authentication"';
-    $res->body(GetPfcError(40302)); // "Login already used"
-    return;
+    $res = $res->withStatus(403);
+    $res = $res->withHeader('Content-Type', 'application/json; charset=utf-8');
+    $res = $res->withHeader('Pfc-WWW-Authenticate', 'Basic realm="Authentication"');
+    $res->getBody()->write(GetPfcError(40302)); // "Login already used"
+    return $res;
   } else if ($login) {
     $uid = Container_users::generateUid();
     $udata = array(
@@ -94,29 +95,30 @@ $app->get('/auth', function () use ($app, $req, $res) {
     $_SESSION['userdata'] = $udata;
     Container_users::setIsAlive($uid);
     
-    $res->status(200);
-    $res['Content-Type'] = 'application/json; charset=utf-8';
-    $res->body(json_encode($_SESSION['userdata']));
-    return;
+    $res = $res->withStatus(200);
+    $res = $res->withHeader('Content-Type', 'application/json; charset=utf-8');
+    $res->getBody()->write(json_encode($_SESSION['userdata']));
+    return $res;
   } else {
-    $res->status(403);
-    $res['Pfc-WWW-Authenticate'] = 'Basic realm="Authentication"';
-    $res['Content-Type'] = 'application/json; charset=utf-8';
-    $res->body(GetPfcError(40303)); // "Wrong credentials"
-    return;
+    $res = $res->withStatus(403);
+    $res = $res->withHeader('Pfc-WWW-Authenticate', 'Basic realm="Authentication"');
+    $res = $res->withHeader('Content-Type', 'application/json; charset=utf-8');
+    $res->getBody()->write(GetPfcError(40303)); // "Wrong credentials"
+    return $res;
   }
 
+  return $res;
 });
 
-$app->delete('/auth', function () use ($app, $req, $res) {
+$app->delete('/auth', function ($req, $res) {
 
   // check if session exists
   session_start();
   if (!isset($_SESSION['userdata']) or !isset($_SESSION['userdata']['id'])) {
-    $res->status(200);
-    $res['Content-Type'] = 'application/json; charset=utf-8';
-    $res->body('{ "error": "Already disconnected" }');    
-    return;
+    $res = $res->withStatus(200);
+    $res = $res->withHeader('Content-Type', 'application/json; charset=utf-8');
+    $res->getBody()->write('{ "error": "Already disconnected" }');    
+    return $res;
   }
   
   // store userdata in a cache in order to return it later
@@ -127,8 +129,9 @@ $app->delete('/auth', function () use ($app, $req, $res) {
   session_destroy();
 
   // return ok and the user data
-  $res->status(201);
-  $res['Content-Type'] = 'application/json; charset=utf-8';
-  $res->body(json_encode($ud));
+  $res = $res->withStatus(201);
+  $res = $res->withHeader('Content-Type', 'application/json; charset=utf-8');
+  $res->getBody()->write(json_encode($ud));
 
+  return $res;
 });

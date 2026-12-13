@@ -1,10 +1,19 @@
 <?php
 
-include_once dirname(__FILE__).'/lib/Slim/Slim/Slim.php';
+require_once dirname(__FILE__).'/../vendor/autoload.php';
 include_once dirname(__FILE__).'/config.php';
 
-\Slim\Slim::registerAutoloader();
-$app = new \Slim\Slim();
+use Slim\Factory\AppFactory;
+use Slim\Handlers\Strategies\RequestResponseArgs;
+use Slim\Middleware\MethodOverrideMiddleware;
+
+$app = AppFactory::create();
+// route callables receive ($req, $res, ...route params) like the Slim 2 routes did
+$app->getRouteCollector()->setDefaultInvocationStrategy(new RequestResponseArgs());
+
+// Slim 2 detected the base path itself: "/x/server/index.php/..." or "/x/server/..." (rewrite rules)
+$script = $_SERVER['SCRIPT_NAME'] ?? '';
+$app->setBasePath(str_starts_with($_SERVER['REQUEST_URI'] ?? '', $script) ? $script : rtrim(str_replace('\\', '/', dirname($script)), '/'));
 
 function debug($msg) {
   if (is_string($msg)) {
@@ -35,16 +44,28 @@ function GetPfcError($code, $extraparam = array(), $jsonformat = true) {
   return $jsonformat ? json_encode($e) : $e;
 }
 
-$req = $app->request();
-$res = $app->response();
-$res['X-Powered-By'] = 'phpfreechat-'.$GLOBALS['pfc_version'];
-
-// connect custom user hooks
-foreach ($GLOBALS['pfc_hooks'] as $hook_name => $hooks) {
-  foreach ($hooks as $priority => $function) {
-    $GLOBALS['pfc_hooks'][$hook_name][$priority] = $function($app, $req, $res);
-  }
+/**
+ * Same as Slim 2 $req->params($name): form body first, then query string
+ */
+function pfc_param($req, $name) {
+  $body = $req->getParsedBody();
+  return (is_array($body) && isset($body[$name])) ? $body[$name] : ($req->getQueryParams()[$name] ?? null);
 }
+
+$app->addRoutingMiddleware();
+// the client sends PUT/DELETE as POST with a _METHOD field
+$app->add(new MethodOverrideMiddleware());
+$app->add(function ($req, $handler) use ($app) {
+  // connect custom user hooks (they get the current PSR-7 request and an empty response)
+  $res = $app->getResponseFactory()->createResponse();
+  foreach ($GLOBALS['pfc_hooks'] as $hook_name => $hooks) {
+    foreach ($hooks as $priority => $function) {
+      $GLOBALS['pfc_hooks'][$hook_name][$priority] = $function($app, $req, $res);
+    }
+  }
+  return $handler->handle($req)->withHeader('X-Powered-By', 'phpfreechat-'.$GLOBALS['pfc_version']);
+});
+$app->addErrorMiddleware(false, true, true);
 
 require 'routes/auth.php';
 require 'routes/channels.php';
